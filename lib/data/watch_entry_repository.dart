@@ -1,3 +1,4 @@
+import 'library_stats.dart';
 import 'result.dart';
 import 'watch_entry.dart';
 
@@ -8,6 +9,7 @@ import 'watch_entry.dart';
 //   create(entry) → POST   /entries        (id даёт сервер)
 //   update(entry) → PUT    /entries/{id}
 //   delete(id)    → DELETE /entries/{id}   (204 → Result<void>)
+//   fetchStats()  → GET    /entries/stats  (сводка по всей библиотеке)
 abstract class WatchEntryRepository {
   // L5: интерфейс растёт совместимо — опциональные именованные параметры,
   // старый вызов fetchAll() компилируется без изменений
@@ -20,4 +22,5 @@ abstract class WatchEntryRepository {
   Future<Result<WatchEntry>> create(WatchEntry entry);
   Future<Result<WatchEntry>> update(WatchEntry entry);
   Future<Result<void>> delete(int id);
+  Future<Result<LibraryStats>> fetchStats();
 }

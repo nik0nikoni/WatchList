@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../data/library_stats.dart';
 import '../data/result.dart';
 import '../data/watch_entry.dart';
 import '../data/watch_entry_repository.dart';
@@ -14,6 +15,9 @@ class LibraryModel extends ChangeNotifier {
   bool _loading = false;
   String? _error;
   List<WatchEntry> _entries = const [];
+  // сводка по всей библиотеке: ломоть списка для неё не годится. При сбое
+  // остаётся прежняя (или null — экран покажет прочерк), список не страдает
+  LibraryStats? _stats;
 
   // L5: поиск и ломти — поверх состояния L4
   static const _limit = 20;
@@ -30,10 +34,11 @@ class LibraryModel extends ChangeNotifier {
   String? get loadMoreError => _moreError;
   // наружу — только для чтения: мутация идёт через методы, которые извещают
   List<WatchEntry> get entries => List.unmodifiable(_entries);
+  LibraryStats? get stats => _stats;
 
   WatchEntry? byId(int id) => _entries.where((e) => e.id == id).firstOrNull;
 
-  // --- производные данные: статистика считается, а не зашивается в экран ---
+  // --- производные данные по загруженному ломтю (вкладки списков) ---
 
   List<WatchEntry> withStatus(WatchStatus status) =>
       _entries.where((e) => e.status == status).toList();
@@ -41,12 +46,9 @@ class LibraryModel extends ChangeNotifier {
   int countWithStatus(WatchStatus status) =>
       _entries.where((e) => e.status == status).length;
 
-  int get favoritesCount => _entries.where((e) => e.isFavorite).length;
-
-  double? get averageRating {
-    final ratings = _entries.map((e) => e.myRating).nonNulls;
-    if (ratings.isEmpty) return null;
-    return ratings.reduce((a, b) => a + b) / ratings.length;
+  // сводку спрашиваем у сервера; ошибка не трогает ни список, ни старые числа
+  Future<void> _refreshStats() async {
+    if (await _repository.fetchStats() case Ok(:final value)) _stats = value;
   }
 
   // --- загрузка: триада «грузится / данные / ошибка» как состояние ---
@@ -60,7 +62,12 @@ class LibraryModel extends ChangeNotifier {
     _error = null;
     notifyListeners(); // подписанные экраны входят в состояние «грузится»
 
-    switch (await _repository.fetchAll(limit: _limit, search: _search)) {
+    // список и сводка — параллельно; ждём оба, чтобы экран не мигал дважды
+    final (list, _) = await (
+      _repository.fetchAll(limit: _limit, search: _search),
+      _refreshStats(),
+    ).wait;
+    switch (list) {
       case Ok(:final value):
         _entries = value;
         _hasMore = value.length == _limit;
@@ -110,6 +117,7 @@ class LibraryModel extends ChangeNotifier {
     switch (await _repository.create(draft)) {
       case Ok(:final value):
         _entries = [..._entries, value]; // с id-ом, полученным от хранилища
+        await _refreshStats(); // одно извещение: список и числа вместе
         notifyListeners();
         return null;
       case Err(:final msg):
@@ -123,6 +131,7 @@ class LibraryModel extends ChangeNotifier {
         _entries = [
           for (final e in _entries) e.id == value.id ? value : e,
         ];
+        await _refreshStats(); // статус/оценка/избранное меняют сводку
         notifyListeners();
         return null;
       case Err(:final msg):
@@ -134,6 +143,7 @@ class LibraryModel extends ChangeNotifier {
     switch (await _repository.delete(id)) {
       case Ok():
         _entries = _entries.where((e) => e.id != id).toList();
+        await _refreshStats();
         notifyListeners();
         return null;
       case Err(:final msg):

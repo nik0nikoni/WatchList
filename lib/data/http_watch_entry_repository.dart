@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 
 import 'api_message.dart';
+import 'library_stats.dart';
 import 'result.dart';
 import 'token_store.dart';
 import 'watch_entry.dart';
@@ -127,5 +128,13 @@ class HttpWatchEntryRepository implements WatchEntryRepository {
     () async => http.delete(_uri('/entries/$id'), headers: await _headers()),
     204,
     (_) {}, // тело пустое — без jsonDecode на нём (ловушка C8)
+  );
+
+  @override
+  Future<Result<LibraryStats>> fetchStats() => _call(
+    () async => http.get(_uri('/entries/stats'), headers: await _headers()),
+    200,
+    (res) =>
+        LibraryStats.fromJson(jsonDecode(res.body) as Map<String, dynamic>),
   );
 }

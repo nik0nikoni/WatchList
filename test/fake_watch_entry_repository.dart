@@ -1,3 +1,4 @@
+import 'package:watch_list/data/library_stats.dart';
 import 'package:watch_list/data/result.dart';
 import 'package:watch_list/data/watch_entry.dart';
 import 'package:watch_list/data/watch_entry_repository.dart';
@@ -15,6 +16,7 @@ class FakeWatchEntryRepository implements WatchEntryRepository {
   int fetchCalls = 0; // сколько ломтей попросили — ловит дублирующие запросы
   int _nextId = 1000;
   bool simulateError = false; // авария: включена → любой вызов проваливается
+  bool simulateStatsError = false; // падает только сводка, список жив
 
   static const _errNetwork = 'Нет сети — повторите попытку';
   static const _errNotFound = 'Запись не существует';
@@ -32,11 +34,13 @@ class FakeWatchEntryRepository implements WatchEntryRepository {
   }) async {
     fetchCalls++;
     if (await _fails()) return const Err(_errNetwork);
-    // как сервер: фильтр по названию, затем ломоть page/limit
+    // как сервер: фильтр по названию, новые первыми, затем ломоть page/limit
     final query = (search ?? '').toLowerCase();
-    final found = _entries
-        .where((e) => e.media.name.toLowerCase().contains(query))
-        .toList();
+    final found =
+        _entries
+            .where((e) => e.media.name.toLowerCase().contains(query))
+            .toList()
+          ..sort((a, b) => b.id.compareTo(a.id));
     return Ok(found.skip((page - 1) * limit).take(limit).toList());
   }
 
@@ -71,6 +75,26 @@ class FakeWatchEntryRepository implements WatchEntryRepository {
     if (index == -1) return const Err(_errNotFound);
     _entries.removeAt(index);
     return const Ok(null);
+  }
+
+  @override
+  Future<Result<LibraryStats>> fetchStats() async {
+    if (await _fails() || simulateStatsError) return const Err(_errNetwork);
+    // как сервер: по всем записям, а не по ломтю
+    final ratings = _entries.map((e) => e.myRating).nonNulls;
+    return Ok(
+      LibraryStats(
+        total: _entries.length,
+        byStatus: {
+          for (final s in WatchStatus.values)
+            s: _entries.where((e) => e.status == s).length,
+        },
+        favorites: _entries.where((e) => e.isFavorite).length,
+        averageRating: ratings.isEmpty
+            ? null
+            : ratings.reduce((a, b) => a + b) / ratings.length,
+      ),
+    );
   }
 }
 
