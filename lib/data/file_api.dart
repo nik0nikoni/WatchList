@@ -35,6 +35,9 @@ class FileApi {
       return Ok(data['url'] as String);
     } on SocketException {
       return const Err('Нет сети — повторите попытку');
+    } on http.ClientException {
+      // web-сборка: упавшая дорога приходит этим типом, не SocketException
+      return const Err('Нет сети — повторите попытку');
     } on TimeoutException {
       return const Err('Сервер не отвечает');
     } on FormatException {
