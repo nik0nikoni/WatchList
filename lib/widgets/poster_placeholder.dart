@@ -8,8 +8,8 @@ class PosterPlaceholder extends StatelessWidget {
   final String name; // от названия зависит цвет: у каждого тайтла свой постер
   final double width;
   final double height;
-  final String?
-  posterUrl; // '/files/7' или https-постер каталога; нет — градиент
+  // '/files/7' после POST /files или https-постер каталога; нет — градиент
+  final String? posterUrl;
 
   const PosterPlaceholder({
     super.key,
