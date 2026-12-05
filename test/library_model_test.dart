@@ -150,4 +150,45 @@ void main() {
     expect(model.loadMoreError, isNull);
     expect(model.entries.length, 25);
   });
+
+  // --- сводка с сервера и порядок «новые первыми» ---
+
+  test('load: сводка приходит вместе со списком', () async {
+    expect(model.stats, isNull); // до загрузки — прочерк на экране
+    await model.load();
+    final stats = model.stats!;
+    expect(stats.total, 3);
+    expect(stats.count(WatchStatus.completed), 1);
+    expect(stats.count(WatchStatus.planned), 1);
+    expect(stats.favorites, 0);
+    expect(stats.averageRating, 9.5);
+  });
+
+  test('add: новая запись в начале списка, сводка пересчитана', () async {
+    await model.load();
+    final draft = model.entries.last.copyWith(
+      id: 0,
+      status: WatchStatus.planned,
+      isFavorite: true,
+    );
+
+    expect(await model.add(draft), isNull);
+
+    expect(model.entries.first.id, isNot(0));
+    expect(model.entries.first.isFavorite, isTrue);
+    expect(model.stats!.total, 4);
+    expect(model.stats!.count(WatchStatus.planned), 2);
+    expect(model.stats!.favorites, 1);
+  });
+
+  test('ошибка сводки не ломает список и не стирает старые числа', () async {
+    await model.load();
+    final before = model.stats;
+    repository.simulateStatsError = true;
+
+    await model.load();
+    expect(model.error, isNull);
+    expect(model.entries, isNotEmpty);
+    expect(model.stats, same(before));
+  });
 }
