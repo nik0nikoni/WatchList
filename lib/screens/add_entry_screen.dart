@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../data/catalog_api.dart';
+import '../data/catalog_item.dart';
 import '../data/file_api.dart';
 import '../data/result.dart';
 import '../data/watch_entry.dart';
@@ -69,6 +73,16 @@ class _EntryFormState extends State<_EntryForm> {
   bool _saving = false; // пока «запрос» летит, повторный submit заблокирован
   String? _posterUrl; // L5: путь файла на сервере после POST /files
   bool _uploading = false;
+  // поля «Описание» в форме нет: текст приходит из каталога или из записи
+  String _description = '';
+
+  // каталог (только для новой записи): поиск с паузой, ответы по номеру
+  final _catalogCtrl = TextEditingController();
+  Timer? _debounce;
+  int _catalogSeq = 0; // ответ на устаревший запрос узнаётся по номеру
+  bool _catalogLoading = false;
+  String? _catalogError;
+  List<CatalogItem>? _catalogResults; // null — под полем пусто
 
   bool get _isEdit => widget.initial != null;
 
@@ -90,6 +104,7 @@ class _EntryFormState extends State<_EntryForm> {
       _rating = entry.myRating;
       _favorite = entry.isFavorite;
       _posterUrl = entry.posterUrl;
+      _description = media.description;
     }
   }
 
@@ -115,6 +130,89 @@ class _EntryFormState extends State<_EntryForm> {
     }
   }
 
+  // каждое нажатие откладывает поиск: запрос уходит, когда ввод замер
+  void _onCatalogChanged(String text) {
+    _debounce?.cancel();
+    final q = text.trim();
+    if (q.length < 2) {
+      _resetCatalog();
+      return;
+    }
+    _debounce = Timer(
+      const Duration(milliseconds: 400),
+      () => _searchCatalog(q),
+    );
+  }
+
+  // результаты и летящие ответы забываются (смена типа, пустое поле)
+  void _resetCatalog() {
+    _debounce?.cancel();
+    _catalogSeq++;
+    setState(() {
+      _catalogLoading = false;
+      _catalogError = null;
+      _catalogResults = null;
+    });
+  }
+
+  Future<void> _searchCatalog(String q) async {
+    final seq = ++_catalogSeq;
+    final catalog = context.read<CatalogApi>();
+    setState(() {
+      _catalogLoading = true;
+      _catalogError = null;
+    });
+    final result = await catalog.search(_type, q);
+    // пользователь уже ввёл другое или ушёл с экрана — ответ не нужен
+    if (!mounted || seq != _catalogSeq) return;
+    setState(() {
+      _catalogLoading = false;
+      switch (result) {
+        case Ok(:final value):
+          _catalogResults = value;
+        case Err(:final msg):
+          _catalogError = msg;
+          _catalogResults = null;
+      }
+    });
+  }
+
+  // выбор из каталога лишь заполняет поля — их можно править, валидаторы те же
+  Future<void> _pickCatalogItem(CatalogItem item) async {
+    final seq = ++_catalogSeq;
+    _debounce?.cancel();
+    final catalog = context.read<CatalogApi>();
+    setState(() {
+      _catalogResults = null;
+      _titleCtrl.text = item.name;
+      _yearCtrl.text = item.year?.toString() ?? '';
+      _genresCtrl.text = item.genres;
+      _description = item.description;
+      _posterUrl = item.posterUrl;
+      _episodesCtrl.text = switch (_type) {
+        TitleType.movie => '1',
+        // у онгоинга число эпизодов неизвестно — поле остаётся пустым
+        TitleType.anime => item.episodes?.toString() ?? '',
+        TitleType.series => '',
+      };
+      // у сериала эпизоды есть только в details — отдельный запрос
+      _catalogLoading = _type == TitleType.series;
+    });
+    if (_type != TitleType.series) return;
+
+    final result = await catalog.details(_type, item.externalId);
+    if (!mounted || seq != _catalogSeq) return;
+    setState(() {
+      _catalogLoading = false;
+      switch (result) {
+        case Ok(:final value):
+          _episodesCtrl.text = value.episodes?.toString() ?? '';
+        case Err(:final msg):
+          _catalogError = msg; // эпизоды можно ввести руками
+      }
+    });
+  }
+
   @override
   void dispose() {
     // кто создаёт контроллер, тот его и освобождает
@@ -124,6 +222,8 @@ class _EntryFormState extends State<_EntryForm> {
     _watchedCtrl.dispose();
     _genresCtrl.dispose();
     _noteCtrl.dispose();
+    _catalogCtrl.dispose();
+    _debounce?.cancel(); // иначе таймер выстрелит в мёртвый State
     super.dispose();
   }
 
@@ -141,7 +241,7 @@ class _EntryFormState extends State<_EntryForm> {
         type: _type,
         year: int.parse(_yearCtrl.text),
         genres: _genresCtrl.text.trim(),
-        description: initial?.media.description ?? '',
+        description: _description,
         episodes: int.parse(_episodesCtrl.text),
       ),
       status: _status,
@@ -229,6 +329,59 @@ class _EntryFormState extends State<_EntryForm> {
     return null;
   }
 
+  // под полем поиска: грузится / ошибка / ничего не найдено / список
+  Widget _catalogView(ThemeData theme) {
+    if (_catalogLoading) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: LinearProgressIndicator(),
+      );
+    }
+    final error = _catalogError;
+    if (error != null) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(error, style: TextStyle(color: theme.colorScheme.error)),
+      );
+    }
+    final items = _catalogResults;
+    if (items == null) return const SizedBox.shrink();
+    if (items.isEmpty) {
+      return const Padding(
+        padding: EdgeInsets.only(top: 8),
+        child: Text('Ничего не найдено'),
+      );
+    }
+    final muted = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Card(
+      margin: const EdgeInsets.only(top: 8),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          for (final item in items)
+            ListTile(
+              leading: _CatalogThumb(url: item.posterUrl),
+              title: Text(item.name),
+              subtitle: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(text: item.year?.toString() ?? '—'),
+                    if (_type == TitleType.anime &&
+                        item.originalName.isNotEmpty &&
+                        item.originalName != item.name)
+                      TextSpan(text: '  ·  ${item.originalName}', style: muted),
+                  ],
+                ),
+              ),
+              onTap: () => _pickCatalogItem(item),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -304,9 +457,39 @@ class _EntryFormState extends State<_EntryForm> {
                   .map((t) => ButtonSegment(value: t, label: Text(t.label)))
                   .toList(),
               selected: {_type},
-              onSelectionChanged: (selection) =>
-                  setState(() => _type = selection.first),
+              onSelectionChanged: (selection) {
+                setState(() => _type = selection.first);
+                // результаты другого типа больше не подходят
+                if (!_isEdit) {
+                  _catalogCtrl.clear();
+                  _resetCatalog();
+                }
+              },
             ),
+            if (!_isEdit) ...[
+              const SizedBox(height: 16),
+              TextField(
+                controller: _catalogCtrl,
+                textInputAction: TextInputAction.search,
+                decoration: InputDecoration(
+                  labelText: 'Найти в каталоге',
+                  hintText: 'Название, от 2 символов',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _catalogCtrl.text.isEmpty
+                      ? null
+                      : IconButton(
+                          tooltip: 'Очистить',
+                          icon: const Icon(Icons.close),
+                          onPressed: () {
+                            _catalogCtrl.clear();
+                            _resetCatalog();
+                          },
+                        ),
+                ),
+                onChanged: _onCatalogChanged,
+              ),
+              _catalogView(theme),
+            ],
             const SizedBox(height: 20),
             DropdownButtonFormField<WatchStatus>(
               initialValue: _status,
@@ -423,6 +606,34 @@ class _EntryFormState extends State<_EntryForm> {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+// миниатюра внешнего постера; нет его или не загрузился — значок
+class _CatalogThumb extends StatelessWidget {
+  final String? url;
+
+  const _CatalogThumb({required this.url});
+
+  @override
+  Widget build(BuildContext context) {
+    const icon = SizedBox(
+      width: 40,
+      height: 58,
+      child: Icon(Icons.image_not_supported_outlined),
+    );
+    final url = this.url;
+    if (url == null) return icon;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(6),
+      child: Image.network(
+        url,
+        width: 40,
+        height: 58,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => icon,
       ),
     );
   }
