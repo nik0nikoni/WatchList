@@ -14,6 +14,11 @@ router = APIRouter()
 
 TYPES = ("movie", "series", "anime")
 STATUSES = ("planned", "watching", "completed", "onHold", "dropped")
+POSTER_PREFIXES = (
+    "/files/",
+    "https://image.tmdb.org/t/p/",
+    "https://cdn.myanimelist.net/",
+)
 
 
 def _to_json(row) -> dict:
@@ -96,12 +101,16 @@ def _parse(body: Optional[Dict[str, Any]]) -> tuple:
     favorite = body.get("isFavorite", False)
     if not isinstance(favorite, bool):
         raise validation_error("isFavorite must be a boolean")
-    # постер — только ссылка на файл, загруженный в этот же API (POST /files)
+    # постер — файл, загруженный в этот же API (POST /files), или постер
+    # из каталога; произвольные внешние ссылки не принимаем
     poster = body.get("posterUrl")
     if poster is not None and not (
-        isinstance(poster, str) and poster.startswith("/files/")
+        isinstance(poster, str) and poster.startswith(POSTER_PREFIXES)
     ):
-        raise validation_error("posterUrl must be a /files/{id} path or null")
+        raise validation_error(
+            "posterUrl must be a /files/{id} path, a TMDB or MyAnimeList "
+            "poster URL, or null"
+        )
 
     return (
         name, body["type"], year, _text(body, "genres"),
