@@ -30,6 +30,13 @@ Atât. `app.db` (SQLite) și `uploads/` se creează automat la prima pornire,
   pentru 3.9). Dacă preferi fără venv: `pip3 install --user -r
   requirements.txt && python3 -m app.main`.
 
+## Statistica bibliotecii (WatchList)
+
+`GET /entries/stats` (cu token) → `{"total", "byStatus": {"planned", "watching",
+"completed", "onHold", "dropped"}, "favorites", "averageRating" | null}` — peste
+toate intrările utilizatorului, un singur SQL. Ruta e declarată înainte de
+`/entries/{entry_id}`, altfel `stats` ar fi luat drept id (404).
+
 ## Catalog (WatchList): TMDB + Jikan
 
 Rute în plus față de șablon (ambele cu `Authorization: Bearer`):

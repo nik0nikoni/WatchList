@@ -7,6 +7,11 @@ A new Flutter project.
 Сервер — порт шаблона на **Python (FastAPI)**, в папке `server/`.
 Запуск (Windows): `cd server && python -m venv .venv && .venv\Scripts\pip install -r requirements.txt`, затем `.venv\Scripts\python -m app.main` → http://localhost:8080 (env `PORT`, `JWT_SECRET`).
 
+### Статистика библиотеки
+
+`GET /entries/stats` (с token-ом) → `{"total","byStatus":{"planned",…},"favorites","averageRating"|null}` —
+по всем записям пользователя одним SQL; главная и профиль берут числа отсюда, а не из загруженной страницы.
+
 ### Каталог (TMDB + Jikan)
 
 Форма новой записи ищет тайтл через сервер — `GET /catalog/search?type=movie|series|anime&q=...`

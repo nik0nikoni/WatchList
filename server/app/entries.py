@@ -170,6 +170,35 @@ async def create_entry(request: Request, user_id: int = Depends(require_auth)):
     return json_response(_to_json(row), status=201)
 
 
+# Объявлен ДО /entries/{entry_id}: маршруты сверяются по порядку, иначе
+# "stats" попал бы в entry_id и вернул 404.
+@router.get("/entries/stats")
+async def entry_stats(user_id: int = Depends(require_auth)):
+    """GET /entries/stats -> {total, byStatus, favorites, averageRating}
+
+    Считается по всем записям пользователя, а не по загруженной странице.
+    """
+    row = conn.execute(
+        "SELECT COUNT(*) AS total, "
+        + ", ".join(
+            "SUM(status = '%s') AS s_%s" % (status, status) for status in STATUSES
+        )
+        + ", SUM(is_favorite) AS favorites, AVG(my_rating) AS avg_rating "
+        "FROM entries WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
+    average = row["avg_rating"]  # AVG по одним NULL-ам (нет оценок) = NULL
+    return json_response(
+        {
+            "total": row["total"],
+            # SUM по пустому набору — NULL, отсюда «or 0»
+            "byStatus": {s: row["s_" + s] or 0 for s in STATUSES},
+            "favorites": row["favorites"] or 0,
+            "averageRating": round(average, 1) if average is not None else None,
+        }
+    )
+
+
 @router.get("/entries/{entry_id}")
 async def get_entry(entry_id: str, user_id: int = Depends(require_auth)):
     """GET /entries/{id} -> 200 entry | 404"""
