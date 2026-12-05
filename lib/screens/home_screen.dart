@@ -20,7 +20,8 @@ class HomeScreen extends StatelessWidget {
         .withStatus(WatchStatus.watching)
         .where((e) => e.media.episodes > 1)
         .toList();
-    final recent = entries.reversed.take(3).toList();
+    // сервер отдаёт от новых к старым — недавние уже в начале списка
+    final recent = entries.take(3).toList();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),

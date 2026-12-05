@@ -116,7 +116,8 @@ class LibraryModel extends ChangeNotifier {
   Future<String?> add(WatchEntry draft) async {
     switch (await _repository.create(draft)) {
       case Ok(:final value):
-        _entries = [..._entries, value]; // с id-ом, полученным от хранилища
+        // в начало: порядок совпадает с сервером (от новых к старым)
+        _entries = [value, ..._entries]; // с id-ом, полученным от хранилища
         await _refreshStats(); // одно извещение: список и числа вместе
         notifyListeners();
         return null;
