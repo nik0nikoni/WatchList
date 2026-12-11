@@ -15,11 +15,13 @@ class HomeScreen extends StatelessWidget {
   Widget _buildContent(BuildContext context, LibraryModel model) {
     final theme = Theme.of(context);
     final entries = model.entries;
+    final stats = model.stats; // null — сводка не пришла: прочерк
     final watching = model
         .withStatus(WatchStatus.watching)
         .where((e) => e.media.episodes > 1)
         .toList();
-    final recent = entries.reversed.take(3).toList();
+    // сервер отдаёт от новых к старым — недавние уже в начале списка
+    final recent = entries.take(3).toList();
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -31,7 +33,7 @@ class HomeScreen extends StatelessWidget {
             Expanded(
               child: StatTile(
                 icon: Icons.video_library_outlined,
-                value: '${entries.length}',
+                value: '${stats?.total ?? '—'}',
                 label: 'Всего',
               ),
             ),
@@ -39,7 +41,7 @@ class HomeScreen extends StatelessWidget {
             Expanded(
               child: StatTile(
                 icon: Icons.check_circle_outline,
-                value: '${model.countWithStatus(WatchStatus.completed)}',
+                value: '${stats?.count(WatchStatus.completed) ?? '—'}',
                 label: 'Просмотрено',
               ),
             ),
@@ -47,7 +49,7 @@ class HomeScreen extends StatelessWidget {
             Expanded(
               child: StatTile(
                 icon: Icons.bookmark_border,
-                value: '${model.countWithStatus(WatchStatus.planned)}',
+                value: '${stats?.count(WatchStatus.planned) ?? '—'}',
                 label: 'В планах',
               ),
             ),

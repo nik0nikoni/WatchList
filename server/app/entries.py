@@ -14,6 +14,11 @@ router = APIRouter()
 
 TYPES = ("movie", "series", "anime")
 STATUSES = ("planned", "watching", "completed", "onHold", "dropped")
+POSTER_PREFIXES = (
+    "/files/",
+    "https://image.tmdb.org/t/p/",
+    "https://cdn.myanimelist.net/",
+)
 
 
 def _to_json(row) -> dict:
@@ -96,12 +101,16 @@ def _parse(body: Optional[Dict[str, Any]]) -> tuple:
     favorite = body.get("isFavorite", False)
     if not isinstance(favorite, bool):
         raise validation_error("isFavorite must be a boolean")
-    # постер — только ссылка на файл, загруженный в этот же API (POST /files)
+    # постер — файл, загруженный в этот же API (POST /files), или постер
+    # из каталога; произвольные внешние ссылки не принимаем
     poster = body.get("posterUrl")
     if poster is not None and not (
-        isinstance(poster, str) and poster.startswith("/files/")
+        isinstance(poster, str) and poster.startswith(POSTER_PREFIXES)
     ):
-        raise validation_error("posterUrl must be a /files/{id} path or null")
+        raise validation_error(
+            "posterUrl must be a /files/{id} path, a TMDB or MyAnimeList "
+            "poster URL, or null"
+        )
 
     return (
         name, body["type"], year, _text(body, "genres"),
@@ -159,6 +168,35 @@ async def create_entry(request: Request, user_id: int = Depends(require_auth)):
     )
     row = _find(user_id, str(cursor.lastrowid))
     return json_response(_to_json(row), status=201)
+
+
+# Объявлен ДО /entries/{entry_id}: маршруты сверяются по порядку, иначе
+# "stats" попал бы в entry_id и вернул 404.
+@router.get("/entries/stats")
+async def entry_stats(user_id: int = Depends(require_auth)):
+    """GET /entries/stats -> {total, byStatus, favorites, averageRating}
+
+    Считается по всем записям пользователя, а не по загруженной странице.
+    """
+    row = conn.execute(
+        "SELECT COUNT(*) AS total, "
+        + ", ".join(
+            "SUM(status = '%s') AS s_%s" % (status, status) for status in STATUSES
+        )
+        + ", SUM(is_favorite) AS favorites, AVG(my_rating) AS avg_rating "
+        "FROM entries WHERE user_id = ?",
+        (user_id,),
+    ).fetchone()
+    average = row["avg_rating"]  # AVG по одним NULL-ам (нет оценок) = NULL
+    return json_response(
+        {
+            "total": row["total"],
+            # SUM по пустому набору — NULL, отсюда «or 0»
+            "byStatus": {s: row["s_" + s] or 0 for s in STATUSES},
+            "favorites": row["favorites"] or 0,
+            "averageRating": round(average, 1) if average is not None else None,
+        }
+    )
 
 
 @router.get("/entries/{entry_id}")

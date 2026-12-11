@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 
 import 'data/api_base.dart';
 import 'data/auth_api.dart';
+import 'data/catalog_api.dart';
 import 'data/file_api.dart';
 import 'data/http_watch_entry_repository.dart';
 import 'data/token_store.dart';
@@ -35,6 +36,13 @@ Future<void> main() async {
         Provider<AuthApi>(create: (_) => AuthApi(apiBase, tokens)),
         Provider<FileApi>(
           create: (_) => FileApi(
+            apiBase,
+            tokens,
+            onUnauthorized: () => router.go('/login'),
+          ),
+        ),
+        Provider<CatalogApi>(
+          create: (_) => CatalogApi(
             apiBase,
             tokens,
             onUnauthorized: () => router.go('/login'),

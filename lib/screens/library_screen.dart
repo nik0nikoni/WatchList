@@ -155,8 +155,8 @@ class _LibraryScreenState extends State<LibraryScreen> {
               tooltip: 'Только избранное',
               onPressed: () => setState(() => _favoritesOnly = !_favoritesOnly),
               icon: Badge(
-                label: Text('${library.favoritesCount}'),
-                isLabelVisible: library.favoritesCount > 0,
+                label: Text('${library.stats?.favorites ?? 0}'),
+                isLabelVisible: (library.stats?.favorites ?? 0) > 0,
                 child: child,
               ),
             ),

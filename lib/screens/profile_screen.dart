@@ -29,13 +29,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
         onRetry: () => context.read<LibraryModel>().load(),
       );
     }
-    final average = model.averageRating;
+    final stats = model.stats; // по всей библиотеке, а не по ломтю
+    final average = stats?.averageRating;
     return Row(
       children: [
         Expanded(
           child: StatTile(
             icon: Icons.video_library_outlined,
-            value: '${model.entries.length}',
+            value: '${stats?.total ?? '—'}',
             label: 'Тайтлов',
           ),
         ),
@@ -43,7 +44,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         Expanded(
           child: StatTile(
             icon: Icons.check_circle_outline,
-            value: '${model.countWithStatus(WatchStatus.completed)}',
+            value: '${stats?.count(WatchStatus.completed) ?? '—'}',
             label: 'Просмотрено',
           ),
         ),

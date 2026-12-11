@@ -30,6 +30,37 @@ Atât. `app.db` (SQLite) și `uploads/` se creează automat la prima pornire,
   pentru 3.9). Dacă preferi fără venv: `pip3 install --user -r
   requirements.txt && python3 -m app.main`.
 
+## Statistica bibliotecii (WatchList)
+
+`GET /entries/stats` (cu token) → `{"total", "byStatus": {"planned", "watching",
+"completed", "onHold", "dropped"}, "favorites", "averageRating" | null}` — peste
+toate intrările utilizatorului, un singur SQL. Ruta e declarată înainte de
+`/entries/{entry_id}`, altfel `stats` ar fi luat drept id (404).
+
+## Catalog (WatchList): TMDB + Jikan
+
+Rute în plus față de șablon (ambele cu `Authorization: Bearer`):
+
+```
+GET /catalog/search?type=movie|series|anime&q=...   -> 200 {"items":[item, ...]}
+GET /catalog/details?type=series&externalId=...     -> 200 item (episodes din /3/tv/{id})
+item = {source, externalId, name, originalName, year|null, episodes|null,
+        genres, description, posterUrl|null}
+```
+
+- Anime — Jikan v4 (fără cheie); filme și seriale — TMDB v3, cheia din
+  variabila de mediu `TMDB_API_KEY` (nu intră în git). PowerShell:
+  `$env:TMDB_API_KEY="..."; .venv\Scripts\python -m app.main`.
+- `q` mai scurt de 2 caractere sau `type` necunoscut → 400 `VALIDATION_ERROR`;
+  `details` doar pentru `type=series` (la film episodes = 1, la anime vin din
+  căutare), altfel 400.
+- Fără `TMDB_API_KEY` pentru movie/series → **503** `CATALOG_NOT_CONFIGURED`;
+  API extern căzut, timeout (8 s), 5xx, 429 sau corp neașteptat →
+  **502** `CATALOG_UNAVAILABLE`.
+- Genurile TMDB se cache-uiesc în memoria procesului.
+- `posterUrl` al unei intrări acceptă `/files/{id}`,
+  `https://image.tmdb.org/t/p/...` sau `https://cdn.myanimelist.net/...`.
+
 ## Verificarea contra contractului
 
 ```bash
@@ -46,6 +77,8 @@ app/main.py    — pornire: env, înregistrarea rutelor, CORS, forma erorilor
 app/db.py      — schema SQLite, aplicată automat la pornire
 app/auth.py    — register/login/me, parole bcrypt, JWT (HS256, PyJWT)
 app/notes.py   — entitatea-exemplu: CRUD + paginare + căutare
+app/entries.py — WatchList: intrările bibliotecii
+app/catalog.py — WatchList: căutare în TMDB/Jikan (urllib)
 app/files.py   — upload multipart (parser scris de mână), download binar
 app/errors.py  — forma standard a erorilor + helper-e JSON
 ```

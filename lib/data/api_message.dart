@@ -14,6 +14,9 @@ String apiMessage(http.Response res) {
       'UNAUTHORIZED' => 'Неверный email или пароль',
       'EMAIL_TAKEN' => 'Аккаунт с этим email уже существует',
       'NOT_FOUND' => 'Запись не существует',
+      'CATALOG_NOT_CONFIGURED' =>
+        'Поиск фильмов и сериалов не настроен на сервере',
+      'CATALOG_UNAVAILABLE' => 'Каталог сейчас недоступен',
       _ => 'Ошибка сервера ($code)',
     };
   } on FormatException {

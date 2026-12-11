@@ -8,7 +8,8 @@ class PosterPlaceholder extends StatelessWidget {
   final String name; // от названия зависит цвет: у каждого тайтла свой постер
   final double width;
   final double height;
-  final String? posterUrl; // L5: загруженный постер; нет его — градиент
+  // '/files/7' после POST /files или https-постер каталога; нет — градиент
+  final String? posterUrl;
 
   const PosterPlaceholder({
     super.key,
@@ -29,11 +30,12 @@ class PosterPlaceholder extends StatelessWidget {
   Widget build(BuildContext context) {
     final url = posterUrl;
     if (url == null) return _gradient();
-    // GET /files/{id} публичен — Image.network обходится без token-а
+    // GET /files/{id} публичен — Image.network обходится без token-а;
+    // постер из каталога (TMDB/MyAnimeList) — уже полный адрес
     return ClipRRect(
       borderRadius: BorderRadius.circular(width * 0.16),
       child: Image.network(
-        '$apiBase$url',
+        url.startsWith('http') ? url : '$apiBase$url',
         width: width,
         height: height,
         fit: BoxFit.cover,
